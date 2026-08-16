@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>📊 Dashboard</title>
+
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+
+<style>
+body {
+    background: linear-gradient(135deg, #eef2f3, #ffffff);
+}
+
+.card {
+    border-radius: 15px;
+    transition: 0.3s;
+}
+
+.card:hover {
+    transform: scale(1.03);
+}
+
+.title {
+    font-weight: bold;
+    text-align: center;
+}
+
+.desc {
+    font-size: 13px;
+    text-align: center;
+    color: gray;
+}
+</style>
+</head>
+
+<body>
+
+<!-- NAVBAR -->
+<nav class="navbar navbar-dark bg-dark">
+<div class="container">
+<a class="navbar-brand" href="{{ url_for('home') }}">मार्गसतर्क</a>
+<a class="btn btn-light" href="{{ url_for('home') }}">Home</a>
+</div>
+</nav>
+
+<div class="container mt-4">
+
+<h2 class="text-center mb-4">Road Risk Dashboard</h2>
+
+<div class="row">
+
+<!-- Risk -->
+<div class="col-md-6 mb-4">
+<div class="card p-3 shadow">
+<div class="title">Risk Distribution</div>
+<div class="desc">Shows percentage of low, medium and high risk areas</div>
+<img src="data:image/png;base64,{{ charts.risk }}" class="img-fluid">
+</div>
+</div>
+
+<!-- Time -->
+<div class="col-md-6 mb-4">
+<div class="card p-3 shadow">
+<div class="title">Accidents by Time</div>
+<div class="desc">Peak accident hours during the day</div>
+<img src="data:image/png;base64,{{ charts.time }}" class="img-fluid">
+</div>
+</div>
+
+<!-- Traffic -->
+<div class="col-md-6 mb-4">
+<div class="card p-3 shadow">
+<div class="title">Traffic vs Risk</div>
+<div class="desc">Higher traffic leads to higher accident probability</div>
+<img src="data:image/png;base64,{{ charts.traffic }}" class="img-fluid">
+</div>
+</div>
+
+<!-- Weather -->
+<div class="col-md-6 mb-4">
+<div class="card p-3 shadow">
+<div class="title">Weather Impact</div>
+<div class="desc">Rain and fog increase accident risks</div>
+<img src="data:image/png;base64,{{ charts.weather }}" class="img-fluid">
+</div>
+</div>
+
+<!-- Road -->
+<div class="col-md-12 mb-4">
+<div class="card p-3 shadow">
+<div class="title">Road Type vs Risk</div>
+<div class="desc">Highways and urban roads show different risk patterns</div>
+<img src="data:image/png;base64,{{ charts.road }}" class="img-fluid">
+</div>
+</div>
+
+</div>
+
+</div>
+
+</body>
+</html>

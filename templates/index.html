@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>🚗 मार्गसतर्क - Smart Navigation</title>
+
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+
+    <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+    <link rel="stylesheet" href="https://unpkg.com/leaflet-routing-machine/dist/leaflet-routing-machine.css" />
+
+    <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+    <script src="https://unpkg.com/leaflet-routing-machine/dist/leaflet-routing-machine.js"></script>
+
+    <style>
+        body { background:#f8f9fa; }
+        #map { height:500px; border-radius:10px; }
+
+        .navbar { box-shadow:0 2px 10px rgba(0,0,0,0.2); }
+
+        .recenter-btn {
+            position:fixed;
+            bottom:20px;
+            right:20px;
+            z-index:1000;
+            width:55px;
+            height:55px;
+            border-radius:50%;
+        }
+    </style>
+</head>
+
+<body>
+
+<nav class="navbar navbar-dark bg-dark">
+<div class="container">
+<a class="navbar-brand" href="{{ url_for('home') }}">मार्गसतर्क</a>
+<a class="btn btn-light" href="{{ url_for('dashboard') }}">Dashboard</a>
+</div>
+</nav>
+
+<div class="container mt-4">
+
+<h3 class="text-center">AI-Based Real-Time Road Risk Alert System for Accident Prevention</h3>
+
+<div class="card p-3 mb-3">
+<h5 id="status">📍 Getting location...</h5>
+</div>
+
+<div class="card p-3 mb-3">
+<div class="row">
+<div class="col-md-9">
+<input id="end" class="form-control" placeholder="Enter destination">
+</div>
+<div class="col-md-3">
+<button onclick="getRoute()" class="btn btn-primary w-100">Navigate</button>
+</div>
+</div>
+</div>
+
+<div id="map"></div>
+
+</div>
+
+<button onclick="recenter()" class="btn btn-primary recenter-btn">📍</button>
+
+<script>
+
+let map = L.map('map').setView([0,0],13);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+
+let marker, routeControl;
+let currentLat, currentLon;
+let autoFollow = true;
+let lastAlert = "";
+let locationReady = false;
+
+let instructions = [];
+let stepIndex = 0;
+let routeCoordinates = [];
+let lastSpokenStep = -1;
+
+// 📍 GPS
+navigator.geolocation.watchPosition(success, error, {
+    enableHighAccuracy:true
+});
+
+function success(pos){
+    currentLat = pos.coords.latitude;
+    currentLon = pos.coords.longitude;
+
+    locationReady = true;
+
+    document.getElementById("status").innerText =
+    "📍 "+currentLat.toFixed(5)+", "+currentLon.toFixed(5);
+
+    if(autoFollow){
+        map.panTo([currentLat,currentLon]);
+        map.setZoom(17);
+    }
+
+    if(marker){
+        marker.setLatLng([currentLat,currentLon]);
+    }else{
+        marker = L.marker([currentLat,currentLon]).addTo(map);
+    }
+
+    sendToAPI(currentLat,currentLon);
+    checkNavigationStep();
+    checkDeviation();
+}
+
+function error(){
+    alert("Location denied");
+}
+
+// 🔊 SPEAK
+function speak(text){
+    speechSynthesis.cancel();
+    speechSynthesis.speak(new SpeechSynthesisUtterance(text));
+}
+
+// 📏 DISTANCE
+function getDistance(a,b,c,d){
+    let R=6371;
+    let dLat=(c-a)*Math.PI/180;
+    let dLon=(d-b)*Math.PI/180;
+
+    let x=Math.sin(dLat/2)**2+
+    Math.cos(a*Math.PI/180)*Math.cos(c*Math.PI/180)*
+    Math.sin(dLon/2)**2;
+
+    return R*(2*Math.atan2(Math.sqrt(x),Math.sqrt(1-x)));
+}
+
+// 🔥 SMART NAVIGATION
+function checkNavigationStep(){
+
+    if(stepIndex >= instructions.length) return;
+
+    let step = instructions[stepIndex];
+
+    let dist = getDistance(currentLat,currentLon,step.latLng.lat,step.latLng.lng);
+
+    // 🔹 Prepare alert
+    if(dist < 0.15 && dist > 0.08 && lastSpokenStep !== stepIndex){
+        speak("Prepare to " + step.text);
+        lastSpokenStep = stepIndex;
+    }
+
+    // 🔹 Turn alert
+    if(dist < 0.05){
+        let riskMsg = document.getElementById("status").innerText;
+        speak("Now " + step.text + ". " + riskMsg);
+
+        stepIndex++;
+        lastSpokenStep = -1;
+    }
+}
+
+// 🔥 OFF ROUTE DETECTION
+function checkDeviation(){
+
+    if(routeCoordinates.length === 0) return;
+
+    let minDist = 999;
+
+    for(let p of routeCoordinates){
+        let d = getDistance(currentLat,currentLon,p[0],p[1]);
+        if(d < minDist) minDist = d;
+    }
+
+    if(minDist > 0.2){
+        speak("You are off route. Recalculating.");
+        getRoute();
+    }
+}
+
+// 🌧 WEATHER
+async function getWeather(lat,lon){
+    try{
+        let key="YOUR_API_KEY";
+        let res=await fetch(`https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lon}&appid=${key}`);
+        let d=await res.json();
+
+        if(!d.weather) return {weather:0,visibility:2};
+
+        let w=d.weather[0].main;
+
+        if(w==="Rain") return {weather:1,visibility:0};
+        if(w==="Fog"||w==="Mist") return {weather:2,visibility:0};
+
+        return {weather:0,visibility:2};
+    }catch{
+        return {weather:0,visibility:2};
+    }
+}
+
+// 🚀 API
+async function sendToAPI(lat,lon){
+
+let hour=new Date().getHours();
+
+let traffic=(hour>=8&&hour<=11)||(hour>=17&&hour<=20)?2:
+(hour>=12&&hour<=16)?1:0;
+
+let weather=await getWeather(lat,lon);
+
+let data={
+lat,lon,hour,
+weather:weather.weather,
+visibility:weather.visibility,
+traffic_density:traffic,
+road_type:1,
+is_peak_hour:1
+};
+
+let res=await fetch("/predict",{
+method:"POST",
+headers:{"Content-Type":"application/json"},
+body:JSON.stringify(data)
+});
+
+let result=await res.json();
+
+if(result.alert!==lastAlert){
+speak(result.alert);
+lastAlert=result.alert;
+}
+
+showAlert(result.risk_level,result.alert);
+}
+
+// 🎯 ALERT
+function showAlert(risk,msg){
+
+let reason=
+risk==="High"?"Accident-prone or heavy traffic":
+risk==="Medium"?"Moderate traffic":
+"Safe road";
+
+document.getElementById("status").innerHTML =
+msg+"<br>Risk: "+risk+"<br>Reason: "+reason;
+}
+
+// 🗺 ROUTE
+async function getRoute(){
+
+    if(!locationReady){
+        alert("⏳ Waiting for GPS...");
+        return;
+    }
+
+    let e = await getCoord(end.value);
+
+    if(!e){
+        alert("Invalid destination");
+        return;
+    }
+
+    if(routeControl) map.removeControl(routeControl);
+
+    routeControl=L.Routing.control({
+        waypoints:[
+            L.latLng(currentLat,currentLon),
+            L.latLng(e[0],e[1])
+        ],
+        createMarker:()=>null
+    }).addTo(map);
+
+    routeControl.on('routesfound',e=>{
+        let route = e.routes[0];
+
+        instructions = route.instructions;
+        stepIndex = 0;
+
+        routeCoordinates = route.coordinates.map(c => [c.lat, c.lng]);
+
+        speak("Navigation started");
+    });
+}
+
+// 🌍 GEOCODE
+async function getCoord(place){
+let r=await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${place}`);
+let d=await r.json();
+if(!d.length) return null;
+return [parseFloat(d[0].lat),parseFloat(d[0].lon)];
+}
+
+// 🖐 DRAG
+map.on('dragstart',()=>autoFollow=false);
+
+// 🔘 RECENTER
+function recenter(){
+autoFollow=true;
+}
+
+</script>
+
+</body>
+</html>
